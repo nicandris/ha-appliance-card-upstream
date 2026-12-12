@@ -4582,9 +4582,10 @@ class ApplianceCard extends HTMLElement {
     const speedToggle = !!cap.hrv && !!cfg.toggle_entity && cfg.toggle_entity === cfg.high_speed_entity;
 
     // A cover's presets (cover_buttons): one button each, left out when
-    // the entity is gone or unavailable, as the action buttons are.
+    // the entity is gone or unavailable, as the action buttons are. It shows
+    // its number in the list, like a desk's keypad, unless it has an icon.
     const presetList = applianceType === "cover" && cfg.show_controls !== false && coverButtonsOf(cfg) !== "arrows"
-      ? entityEntries(cfg.presets, CORNERS_MAX).filter((c) => {
+      ? entityEntries(cfg.presets, CORNERS_MAX).map((c, i) => ({ ...c, n: i + 1 })).filter((c) => {
         const pst = stateObj(hass, c.entity);
         return !!pst && (cfg.show_unavailable_controls || String(pst.state).toLowerCase() !== "unavailable");
       }) : [];
@@ -4963,6 +4964,12 @@ class ApplianceCard extends HTMLElement {
         .action-btn.pill .chev { --mdc-icon-size: 18px; }
         /* A cover's presets: round buttons like the others, on their own row. */
         .actions-row + .presets-row { margin-top: 8px; }
+        /* Four to a line whatever the width, so neither row wraps and the
+           arrows keep the size of the presets under them. */
+        ha-card.has-presets .actions-row { --gap: 8px; gap: var(--gap); }
+        ha-card.has-presets.narrow .actions-row { --gap: 4px; }
+        ha-card.has-presets .actions-row .action-btn { box-sizing: border-box; height: auto; aspect-ratio: 1; max-width: calc((100% - 3 * var(--gap)) / 4 - 0.1px); }
+        .action-btn .num { font-size: 16px; font-weight: 500; line-height: 1; }
         .action-btn.preset.pressed { color: var(--primary-color, #03a9f4); animation-name: corner-press; animation-duration: .6s; animation-timing-function: ease-out; }
         .action-btn.on { color: var(--primary-color, #03a9f4); border-color: var(--primary-color, #03a9f4); }
         /* confirm: an armed control turns red and waits for its second tap. */
@@ -4991,6 +4998,8 @@ class ApplianceCard extends HTMLElement {
         .cmp-icons .action-btn ha-icon { --mdc-icon-size: 18px; }
         .cmp-icons .action-btn.pill { width: auto; padding: 0 8px; font-size: 0.85em; gap: 4px; }
         .cmp-icons .action-btn.pill .chev { display: none; }
+        .cmp-btns { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+        .cmp-btns > div { display: flex; gap: 2px; }
         .cmp-hide .cmp-head { display: grid; grid-template-columns: 1fr minmax(0, auto) 1fr; }
         .cmp-hide .cmp-icons.right { justify-self: end; }
         .cmp-side .cmp-wrap { display: flex; gap: 12px; align-items: center; }
@@ -5319,7 +5328,7 @@ class ApplianceCard extends HTMLElement {
     const presetsHtml = presetList.length
       ? `<div class="actions-row presets-row">${presetList.map((c) => {
         const label = c.label || stripNamePrefix(stateObj(hass, c.entity).attributes.friendly_name, c.entity);
-        return `<div class="action-btn preset" role="button" tabindex="0" data-preset="${esc(c.entity)}" title="${esc(label)}" aria-label="${esc(label)}"><ha-icon icon="${esc(cornerIcon(hass, c))}"></ha-icon></div>`;
+        return `<div class="action-btn preset" role="button" tabindex="0" data-preset="${esc(c.entity)}" title="${esc(label)}" aria-label="${esc(label)}">${c.icon ? `<ha-icon icon="${esc(c.icon)}"></ha-icon>` : `<span class="num">${c.n}</span>`}</div>`;
       }).join("")}</div>`
       : "";
 
@@ -5428,7 +5437,11 @@ class ApplianceCard extends HTMLElement {
           ${stateLabel && cfg.show_state !== false ? `<div class="state-line">${esc(stateLine)}</div>` : ""}`;
     // A compact card has no row of its own for its buttons: they join the
     // corner switches, the light and the connection on the name's line.
-    const buttonsInline = actionsHtml.replace('<div class="actions-row">', "").replace(/<\/div>$/, "");
+    const inlineOf = (row) => row.replace(/^<div class="actions-row[^"]*">/, "").replace(/<\/div>$/, "");
+    // Arrows and presets together are too many for that line: one line each.
+    const buttonsInline = actionsHtml && presetsHtml
+      ? `<div class="cmp-btns"><div>${inlineOf(actionsHtml)}</div><div>${inlineOf(presetsHtml)}</div></div>`
+      : inlineOf(actionsHtml || presetsHtml);
     // A tap on the drawing alone (HACF #125): a lamp lit by touching it, while
     // the rest of the card keeps its own tap.
     const picTap = illustrationTapOf(cfg);
@@ -5438,6 +5451,7 @@ class ApplianceCard extends HTMLElement {
     // Classes rather than a className: a theme or card_mod may add its own.
     if (this._card.classList) {
       this._card.classList.toggle("cmp", !!compact);
+      this._card.classList.toggle("has-presets", !!presetsHtml);
       this._card.classList.toggle("cmp-hide", compact === "hide");
       this._card.classList.toggle("cmp-side", compact === "side");
       this._card.classList.toggle("fill", !!cfg.fill_height);
@@ -5467,7 +5481,7 @@ class ApplianceCard extends HTMLElement {
         </div>
         ${barHtml}
         ${linesBelow}${slidersHtml}${historyHtml}
-        ${alertsHtml}${presetsHtml}
+        ${alertsHtml}
     ` : compact === "hide" ? `
         <div class="cmp-head">
           <div class="cmp-icons left">${leftIcons}</div>
@@ -5476,7 +5490,7 @@ class ApplianceCard extends HTMLElement {
         </div>
         ${barHtml}
         ${linesHtml}${slidersHtml}${historyHtml}
-        ${alertsHtml}${presetsHtml}
+        ${alertsHtml}
     ` : `
         ${lightBadgeHtml}
         ${connBadgeHtml}
