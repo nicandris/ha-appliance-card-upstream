@@ -88,6 +88,7 @@ class ApplianceCard extends HTMLElement {
     }
     for (const e of alertEntitiesList(cfg.alerts_entities)) ids.push(e.entity);
     for (const e of entityEntries(cfg.corner_entities, CORNERS_MAX)) ids.push(e.entity);
+    for (const e of entityEntries(cfg.presets, CORNERS_MAX)) ids.push(e.entity);
     for (const z of cfg.zones || []) {
       if (z && z.level_entity) ids.push(z.level_entity);
       if (z && z.residual_heat_entity) ids.push(z.residual_heat_entity);
@@ -4580,6 +4581,15 @@ class ApplianceCard extends HTMLElement {
     // the speed it is at, not a power sign (HACF #150).
     const speedToggle = !!cap.hrv && !!cfg.toggle_entity && cfg.toggle_entity === cfg.high_speed_entity;
 
+    // A cover's labelled presets (cover_buttons): one tile each, left out when
+    // the entity is gone or unavailable, as the action buttons are.
+    const presetList = applianceType === "cover" && cfg.show_controls !== false && coverButtonsOf(cfg) !== "arrows"
+      ? entityEntries(cfg.presets, CORNERS_MAX).filter((c) => {
+        const pst = stateObj(hass, c.entity);
+        return !!pst && (cfg.show_unavailable_controls || String(pst.state).toLowerCase() !== "unavailable");
+      }) : [];
+    const hideArrows = coverButtonsOf(cfg) === "presets" && presetList.length > 0;
+
     // Action buttons
     const actions = [
       { key: "toggle", entity: toggleEntity, icon: speedToggle ? (toggleOn ? "mdi:fan-speed-2" : "mdi:fan-speed-1") : "mdi:power",
@@ -4635,7 +4645,8 @@ class ApplianceCard extends HTMLElement {
       .filter((a) => !(a.key === "toggle" && speedToggle && ["off", "false"].includes(String(rawState).toLowerCase())))
       // show_controls: false leaves every button out, for a card switched by
       // touching its drawing (HACF #186).
-      .filter(() => cfg.show_controls !== false);
+      .filter(() => cfg.show_controls !== false)
+      .filter((a) => !(hideArrows && ["cov_open", "cov_stop", "cov_close"].includes(a.key)));
 
     const spinning = isActiveState(norm);
 
@@ -4950,6 +4961,16 @@ class ApplianceCard extends HTMLElement {
         .pic-tap { cursor: pointer; }
         .action-btn.pill { width: auto; padding: 0 10px 0 12px; gap: 6px; border-radius: 20px; font-size: 0.95em; white-space: nowrap; }
         .action-btn.pill .chev { --mdc-icon-size: 18px; }
+        /* A cover's presets: two tiles a row, the icon over its label, so a
+           long name fits a card of six columns. One column when narrow. */
+        .presets-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+        .action-btn.preset { flex-direction: column; width: auto; height: auto; min-height: 44px; padding: 6px 4px; gap: 2px; border-radius: 14px; font-size: .85em; text-align: center; line-height: 1.15; min-width: 0; }
+        .action-btn.preset span { max-width: 100%; overflow-wrap: anywhere; }
+        .presets-row .preset:last-child:nth-child(odd) { grid-column: 1 / -1; }
+        .action-btn.preset.pressed { color: var(--primary-color, #03a9f4); animation-name: corner-press; animation-duration: .6s; animation-timing-function: ease-out; }
+        ha-card.narrow .presets-row { grid-template-columns: minmax(0, 1fr); }
+        ha-card.narrow .action-btn.preset { flex-direction: row; min-height: 34px; gap: 4px; padding: 4px 6px; font-size: .8em; }
+        ha-card.narrow .action-btn.preset ha-icon { --mdc-icon-size: 16px; }
         .action-btn.on { color: var(--primary-color, #03a9f4); border-color: var(--primary-color, #03a9f4); }
         /* confirm: an armed control turns red and waits for its second tap. */
         .armed, .action-btn.armed, .cmp-icons .armed {
@@ -5302,6 +5323,13 @@ class ApplianceCard extends HTMLElement {
           .join("")}</div>${modeMenuHtml}`
       : "";
 
+    const presetsHtml = presetList.length
+      ? `<div class="presets-row">${presetList.map((c) => {
+        const label = c.label || stripNamePrefix(stateObj(hass, c.entity).attributes.friendly_name, c.entity);
+        return `<div class="action-btn preset" role="button" tabindex="0" data-preset="${esc(c.entity)}" title="${esc(label)}" aria-label="${esc(label)}"><ha-icon icon="${esc(cornerIcon(hass, c))}"></ha-icon><span>${esc(label)}</span></div>`;
+      }).join("")}</div>`
+      : "";
+
     const connBadgeHtml = connectivity !== null
       ? `<div class="conn-badge ${connectivity ? "" : "disconnected"}"><ha-icon icon="${connectivity ? "mdi:wifi" : "mdi:wifi-off"}"></ha-icon></div>`
       : "";
@@ -5446,7 +5474,7 @@ class ApplianceCard extends HTMLElement {
         </div>
         ${barHtml}
         ${linesBelow}${slidersHtml}${historyHtml}
-        ${alertsHtml}
+        ${alertsHtml}${presetsHtml}
     ` : compact === "hide" ? `
         <div class="cmp-head">
           <div class="cmp-icons left">${leftIcons}</div>
@@ -5455,7 +5483,7 @@ class ApplianceCard extends HTMLElement {
         </div>
         ${barHtml}
         ${linesHtml}${slidersHtml}${historyHtml}
-        ${alertsHtml}
+        ${alertsHtml}${presetsHtml}
     ` : `
         ${lightBadgeHtml}
         ${connBadgeHtml}
@@ -5471,7 +5499,7 @@ class ApplianceCard extends HTMLElement {
         ${linesHtml}${slidersHtml}${historyHtml}
         ${alertsHtml}
         <div class="fill-gap"></div>
-        ${actionsHtml}
+        ${actionsHtml}${presetsHtml}
     `;
     // Nothing on the card moved (a state it reads changed to what it showed,
     // a sensor it does not draw ticked): its subtree is left as it is, and so
@@ -5595,6 +5623,18 @@ class ApplianceCard extends HTMLElement {
         }
         return this._call(id);
       });
+    });
+    // The presets: pressed like a corner button, and from the keyboard.
+    this._root.querySelectorAll("[data-preset]").forEach((el) => {
+      const id = el.getAttribute("data-preset");
+      this._wireControl(el, cfg.controls_activation, id, () => {
+        if (el.classList) {
+          el.classList.add("pressed");
+          setTimeout(() => el.classList.remove("pressed"), 650);
+        }
+        return this._call(id);
+      });
+      el.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); el.click(); } });
     });
     // A probe line opens or closes the slider of its target (#156).
     this._root.querySelectorAll("[data-line-slide]").forEach((el) => el.addEventListener("click", (ev) => {

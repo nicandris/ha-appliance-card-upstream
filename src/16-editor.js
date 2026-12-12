@@ -2484,6 +2484,10 @@ class ApplianceCardEditor extends HTMLElement {
       <div class="tabpane${this._tab === "actions" ? " on" : ""}" data-pane="actions">
         <div class="section grid2"><div class="brk"></div>
           ${this._row("show_controls", "show_controls", { type: "checkbox", defaultOn: true })}
+          ${this._type === "cover" && alertsArray(this._config.presets).length ? this._row("cover_buttons", "cover_buttons", {
+            type: "select", value: coverButtonsOf(this._config),
+            options: ["arrows", "presets", "both"].map((v) => ({ value: v, label: t(hass, `cover_buttons_${v}`) })),
+          }) : ""}
           ${caps(this._type).readOnly && !this._config.toggle_entity ? "" : this._row("controls_activation", "controls_activation", {
             type: "select",
             value: activationOf(this._config.controls_activation),
