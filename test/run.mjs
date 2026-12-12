@@ -17917,7 +17917,7 @@ if (RECORD) writeFileSync(process.env.HAC_RECORD, JSON.stringify(RECORD));
   check('165 : aucune cle brute dans les menus', [...new Set(types.flatMap((ty) => opts(ty).filter(([, l]) => /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/.test(l)).map(([, l]) => l)))].join(' '), '');
 }
 
-// ── Cover presets: labelled buttons under a cover's drawing ──────────────────
+// ── Cover presets: buttons under a cover's drawing ──────────────────
 {
   const ST = {
     'cover.desk': { state: 'open', attributes: { current_position: 50, supported_features: 11 } },
@@ -17943,7 +17943,7 @@ if (RECORD) writeFileSync(process.env.HAC_RECORD, JSON.stringify(RECORD));
   check('presets : quatre au plus', nPre(cv({ presets: [...four, 'button.desk_sit', 'script.desk_clean'] })), 4);
   check('presets : le nom de l\'entite sans libelle', /aria-label="Sit"/.test(both), true);
   check('presets : un libelle donne', /aria-label="Stand"/.test(both), true);
-  check('presets : libelle echappe', /<span>Work &lt;b&gt;<\/span>/.test(both) && !/<span>Work <b>/.test(both), true);
+  check('presets : libelle echappe', /title="Work &lt;b&gt;" aria-label="Work &lt;b&gt;"/.test(both) && !/Work <b>/.test(both), true);
   check('presets : accessibles au clavier', /role="button" tabindex="0" data-preset="button.desk_sit"/.test(both), true);
   check('presets : entite absente ou indisponible, omise', nPre(cv({ presets: ['button.nope', 'button.desk_gone', 'button.desk_sit'] })), 1);
   check('presets : show_controls false cache tout', nPre(cv({ presets: four, show_controls: false })) + arrows(cv({ presets: four, show_controls: false })), 0);

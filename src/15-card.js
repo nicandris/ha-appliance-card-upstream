@@ -4581,7 +4581,7 @@ class ApplianceCard extends HTMLElement {
     // the speed it is at, not a power sign (HACF #150).
     const speedToggle = !!cap.hrv && !!cfg.toggle_entity && cfg.toggle_entity === cfg.high_speed_entity;
 
-    // A cover's labelled presets (cover_buttons): one tile each, left out when
+    // A cover's presets (cover_buttons): one button each, left out when
     // the entity is gone or unavailable, as the action buttons are.
     const presetList = applianceType === "cover" && cfg.show_controls !== false && coverButtonsOf(cfg) !== "arrows"
       ? entityEntries(cfg.presets, CORNERS_MAX).filter((c) => {
@@ -4961,16 +4961,9 @@ class ApplianceCard extends HTMLElement {
         .pic-tap { cursor: pointer; }
         .action-btn.pill { width: auto; padding: 0 10px 0 12px; gap: 6px; border-radius: 20px; font-size: 0.95em; white-space: nowrap; }
         .action-btn.pill .chev { --mdc-icon-size: 18px; }
-        /* A cover's presets: two tiles a row, the icon over its label, so a
-           long name fits a card of six columns. One column when narrow. */
-        .presets-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
-        .action-btn.preset { flex-direction: column; width: auto; height: auto; min-height: 44px; padding: 6px 4px; gap: 2px; border-radius: 14px; font-size: .85em; text-align: center; line-height: 1.15; min-width: 0; }
-        .action-btn.preset span { max-width: 100%; overflow-wrap: anywhere; }
-        .presets-row .preset:last-child:nth-child(odd) { grid-column: 1 / -1; }
+        /* A cover's presets: round buttons like the others, on their own row. */
+        .actions-row + .presets-row { margin-top: 8px; }
         .action-btn.preset.pressed { color: var(--primary-color, #03a9f4); animation-name: corner-press; animation-duration: .6s; animation-timing-function: ease-out; }
-        ha-card.narrow .presets-row { grid-template-columns: minmax(0, 1fr); }
-        ha-card.narrow .action-btn.preset { flex-direction: row; min-height: 34px; gap: 4px; padding: 4px 6px; font-size: .8em; }
-        ha-card.narrow .action-btn.preset ha-icon { --mdc-icon-size: 16px; }
         .action-btn.on { color: var(--primary-color, #03a9f4); border-color: var(--primary-color, #03a9f4); }
         /* confirm: an armed control turns red and waits for its second tap. */
         .armed, .action-btn.armed, .cmp-icons .armed {
@@ -5324,9 +5317,9 @@ class ApplianceCard extends HTMLElement {
       : "";
 
     const presetsHtml = presetList.length
-      ? `<div class="presets-row">${presetList.map((c) => {
+      ? `<div class="actions-row presets-row">${presetList.map((c) => {
         const label = c.label || stripNamePrefix(stateObj(hass, c.entity).attributes.friendly_name, c.entity);
-        return `<div class="action-btn preset" role="button" tabindex="0" data-preset="${esc(c.entity)}" title="${esc(label)}" aria-label="${esc(label)}"><ha-icon icon="${esc(cornerIcon(hass, c))}"></ha-icon><span>${esc(label)}</span></div>`;
+        return `<div class="action-btn preset" role="button" tabindex="0" data-preset="${esc(c.entity)}" title="${esc(label)}" aria-label="${esc(label)}"><ha-icon icon="${esc(cornerIcon(hass, c))}"></ha-icon></div>`;
       }).join("")}</div>`
       : "";
 

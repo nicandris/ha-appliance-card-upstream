@@ -1150,7 +1150,7 @@ function cornerIcon(hass, c) {
   return CORNER_ICONS[kind][cornerOn(st) ? 0 : 1];
 }
 
-// The labelled buttons under a cover's drawing: a desk's sit and stand, a
+// The preset buttons under a cover's drawing: a desk's sit and stand, a
 // bed's positions. Pressed the way the corners are, hence the same list.
 // cover_buttons picks them, the arrows or both; both once presets are set.
 function coverButtonsOf(cfg) {
