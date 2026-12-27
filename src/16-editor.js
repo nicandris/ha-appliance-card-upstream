@@ -117,8 +117,13 @@ const SECTIONS = [
   // A Google Home speaker's alarms, timers and alarm volume (#136): sensors
   // of ha-google-home, on a device of their own, so picked by hand.
   { field: "alarms_entity", types: ["speaker"], labelKey: "section_alarms", includeDomains: ["sensor"] },
-  { field: "timers_entity", types: ["speaker"], labelKey: "section_timers", includeDomains: ["sensor"] },
+  { field: "timers_entity", types: ["speaker"], labelKey: "section_timers", includeDomains: ["sensor", "timer_list"] },
   { field: "alarm_volume_entity", types: ["speaker"], labelKey: "section_alarm_volume", includeDomains: ["number", "input_number"] },
+  // A voice satellite's assistant, its microphone switch and the timer that
+  // rings on it.
+  { field: "satellite_entity", types: ["speaker"], labelKey: "section_satellite", includeDomains: ["assist_satellite"], when: isVoicePe },
+  { field: "mic_mute_entity", types: ["speaker"], labelKey: "section_mic_mute", includeDomains: ["switch", "input_boolean"], when: isVoicePe },
+  { field: "timer_ringing_entity", types: ["speaker"], labelKey: "section_timer_ringing", includeDomains: ["switch", "input_boolean"], when: isVoicePe },
   // A screen: the players that show something on it, and on a computer the
   // lock of its session.
   { field: "media_entity", types: ["screen", "speaker", "streamer"], labelKey: "section_media", includeDomains: ["media_player"] },
@@ -331,7 +336,7 @@ const SECTIONS = [
   { field: "base_battery_entity", types: ["bbq_thermometer"], labelKey: "bbq_base_battery", includeDomains: ["sensor", "binary_sensor"], when: (c) => bbqLayoutOf(c, null) === "typhur" || Boolean(c.base_battery_entity) },
   { field: "temperature_entity", types: ["hair_dryer"], labelKey: "temperature", includeDomains: ["sensor", "number", "input_number"], when: (c) => c.hair_dryer_layout === "straightener" },
   // The light under a pergola (#109), its LED strip drawn under the beams.
-  { field: "light_entity", types: ["speaker"], labelKey: "section_light", includeDomains: ["light", "switch", "input_boolean"], when: (c) => speakerLayoutOf(c, null) === "turntable" },
+  { field: "light_entity", types: ["speaker"], labelKey: "section_light", includeDomains: ["light", "switch", "input_boolean"], when: (c) => ["turntable", "voice_pe"].includes(speakerLayoutOf(c, null)) },
   { field: "light_entity", types: ["cover"], labelKey: "cov_light", includeDomains: ["light", "switch", "input_boolean"], when: (c) => ["pergola", "bed"].includes(coverLayoutOf(c, null)) },
   // An adjustable bed's knee and its massage, a desk's height (HACF #264).
   { field: "foot_entity", types: ["cover"], labelKey: "cov_foot", includeDomains: ["cover", "number", "input_number", "sensor"], when: (c) => coverLayoutOf(c, null) === "bed" },
