@@ -16643,13 +16643,31 @@ if (RECORD) writeFileSync(process.env.HAC_RECORD, JSON.stringify(RECORD));
     check('voice pe : minuteur qui sonne', [/class="nta-beacon"/.test(V({ ringing: 'on' })), /class="nta-beacon"/.test(V({})), /mdi:alarm-off/.test(V({ ringing: 'on' })), /mdi:alarm-off/.test(V({}))].join(), 'true,false,true,false');
     check('voice pe : minuteurs en cours', [infoLine(V({ timers: '2' }), 'Timers'), /mdi:timer-outline/.test(V({}))].join(), '2,false');
     check('voice pe : bouton du micro', [/mdi:microphone-off/.test(V({ mute: 'on' })), /mdi:microphone"/.test(V({}))].join(), 'true,true');
-    check('voice pe : hors ligne, anneau eteint', /class="nta-(vpe|glow)/.test(V({ mp: 'unavailable', sat: 'listening' })), false);
+    check('voice pe : hors ligne, anneau eteint', /class="nta-(vpe|glow|beacon")/.test(V({ mp: 'unavailable', sat: 'unavailable', mute: 'unavailable', ringing: 'unavailable', ring: 'unavailable', timers: 'unavailable' })), false);
+    // The player may be Music Assistant's: off, the device still listens and rings.
+    check('voice pe : lecteur eteint, il ecoute et sonne', [/class="nta-vpe"/.test(V({ mp: 'off', sat: 'listening' })), /class="nta-beacon"/.test(V({ mp: 'off', ringing: 'on' })), reds(V({ mp: 'off', mute: 'on' }))].join(), 'true,true,2');
+    const nameOf = (n) => (/nt-k-spk_(\w+)/.exec(build({ appliance_type: 'speaker', state_entity: `media_player.${n}` }, { [`media_player.${n}`]: st('idle') }).html) || [])[1];
+    check('voice pe : la piece ne le change pas', ['home_assistant_voice_radio_room', 'home_assistant_voice_office_arc', 'voice_pe_portable', 'home_assistant_voice_0a4dda_media_player'].map(nameOf).join(), 'voice_pe,voice_pe,voice_pe,voice_pe');
+    check('voice pe : un mot qui finit par voice', nameOf('invoice_pe'), 'smart');
+    check('voice pe : arreter la sonnerie eteint, ne bascule pas', new RegExp(`data-entity="${E.timer_ringing_entity}"[^>]*data-service="turn_off"`).test(V({ ringing: 'on' })), true);
     for (const o of [{}, { sat: 'listening' }, { mute: 'on', vol: 0, ring: 'on' }, { ringing: 'on', mute: 'on' }, { mp: 'paused' }, { mp: 'playing' }]) check(`voice pe ${JSON.stringify(o)} : ni NaN ni undefined`, /NaN|undefined/.test(V(o)) || /NaN|undefined/.test(V(o, {})), false);
     const ed = new Editor();
     ed.setConfig({ type: 'custom:ha-appliance-card', appliance_type: 'speaker', state_entity: mp });
     ed.hass = { ...HASS(states()), entities: { [mp]: { device_id: 'ma' } } };
     const sug = ed.events.at(-1)?.detail?.config || {};
     check('voice pe : editeur, ses entites trouvees', Object.keys(E).map((k) => sug[k] === E[k]).join(), 'true,true,true,true,true');
+    // Known by its device alone, and next to a second one listed first.
+    const suggest = (id, all, entities, devices = {}) => { const e = new Editor(); e.setConfig({ type: 'custom:ha-appliance-card', appliance_type: 'speaker', state_entity: id }); e.hass = { ...HASS(all), entities, devices }; return [e.events.at(-1)?.detail?.config || {}, markup(e._root)]; };
+    const set = (n) => ({ [`media_player.${n}`]: st('idle'), [`assist_satellite.${n}_assist_satellite`]: st('idle'), [`switch.${n}_mute`]: st('off'), [`light.${n}_led_ring`]: st('off'), [`switch.${n}_timer_ringing`]: st('off'), [`timer_list.${n}_timers`]: st('0') });
+    const desk = set('office');
+    const [byModel, page] = suggest('media_player.office', desk, Object.fromEntries(Object.keys(desk).map((id) => [id, { device_id: 'd' }])), { d: { manufacturer: 'Nabu Casa', model: 'Home Assistant Voice PE' } });
+    check('voice pe : editeur, connu par son appareil', Object.keys(E).map((k) => !!byModel[k] && page.includes(`"${k}"`)).join() + (byModel.speaker_layout || ''), 'true,true,true,true,true');
+    check('voice pe : editeur, sans choix de couleur', page.includes('"speaker_color"'), false);
+    const two = { ...set(`${N}_2`), ...set(N) };
+    const beside = (all) => suggest(mp, all, { [mp]: { device_id: 'ma' } })[0];
+    check('voice pe : editeur, pas les entites du second', Object.keys(E).map((k) => beside(two)[k] === E[k]).join(), 'true,true,true,true,true');
+    delete two[E.mic_mute_entity];
+    check('voice pe : editeur, sans interrupteur a lui, aucun', beside(two).mic_mute_entity, undefined);
     const fields = (l) => { const h = markup(newEditor({ state_entity: 'media_player.x', appliance_type: 'speaker', speaker_layout: l })._root); return ['satellite_entity', 'mic_mute_entity', 'timer_ringing_entity'].map((k) => h.includes(`"${k}"`)).join(); };
     check('voice pe : editeur, ses champs a lui seul', [fields('voice_pe'), fields('nest_mini')].join(' '), 'true,true,true false,false,false');
   }

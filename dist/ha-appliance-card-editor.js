@@ -845,8 +845,13 @@ class ApplianceCardEditor extends HTMLElement {
     return detectApplianceType(this._config || {}, st);
   }
 
+  // A speaker's fields go by its model, which its device may be alone to name.
+  _sectionsOf(type, cfg) {
+    return sectionsForType(type, type === "speaker" ? { ...cfg, speaker_layout: speakerLayoutOf(cfg, this._hass ? stateObj(this._hass, cfg.state_entity) : null) } : cfg);
+  }
+
   _sections() {
-    const all = sectionsForType(this._currentType(), this._config || {});
+    const all = this._sectionsOf(this._currentType(), this._config || {});
     // A circulator on a plug still reports its own speed (#88).
     return this._plug() ? all.filter((sec) => !PLUG_HIDDEN_SECTIONS.has(sec.field) || (this._type === "water_pump" && sec.field === "speed_entity")) : all;
   }
@@ -1213,7 +1218,7 @@ class ApplianceCardEditor extends HTMLElement {
   }
 
   _applySuggestions() {
-    const patch = autoSuggest(this._hass, this._config, sectionsForType);
+    const patch = autoSuggest(this._hass, this._config, (type, cfg) => this._sectionsOf(type, cfg));
     if (Object.keys(patch).length > 0) {
       this._config = { ...this._config, ...patch };
       const newOpen = this._computeOpen(this._config);
@@ -2306,7 +2311,7 @@ class ApplianceCardEditor extends HTMLElement {
           type: "select",
           options: [{ value: "auto", label: t(hass, "unit_auto") }].concat(list.map((v) => ({ value: v, label: t(hass, `color_${v}`) }))),
         })).join("") : ""}
-        ${this._type === "speaker" ? this._row("speaker_color", "speaker_color", {
+        ${this._type === "speaker" && !isVoicePe(this._config, stateObj(hass, this._config.state_entity)) ? this._row("speaker_color", "speaker_color", {
           type: "select",
           options: [{ value: "auto", label: t(hass, "unit_auto") }].concat(SPK_COLORS.map((v) => ({ value: v, label: t(hass, `color_${v}`) }))),
         }) + (SPEAKER_BARS.includes(speakerLayoutOf(this._config, stateObj(hass, this._config.state_entity))) ? this._row("soundbar_tv", "soundbar_tv", { type: "checkbox", defaultOn: true }) + this._row("soundbar_sub", "soundbar_sub", { type: "checkbox" }) : "") : ""}

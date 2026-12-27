@@ -3899,13 +3899,14 @@ function autoSuggest(hass, cfg, sectionsFor) {
     const base = String(cfg.state_entity).split(".")[1] || "";
     const own = (dom, attr, suffix) => Object.keys(hass.states).find((id) => id.startsWith(`${dom}.${base}`) && (attr ? (hass.states[id].attributes || {})[attr] !== undefined : id.endsWith(suffix)));
     const found = { alarms_entity: own("sensor", "next_alarm_status"), timers_entity: own("sensor", "next_timer_status"), alarm_volume_entity: own("number", "", "_alarm_volume") };
-    // A Voice PE's own entities: on its device, or by its name when the player
-    // is Music Assistant's, on a device apart.
+    // A Voice PE's own entities: on its device, or by its exact name when the
+    // player is Music Assistant's, on a device apart. A second Voice PE only
+    // adds to that name.
     if (isVoicePe(cfg, stateObj(hass, cfg.state_entity))) {
-      const pool = siblings.concat(Object.keys(hass.states).filter((id) => (id.split(".")[1] || "").startsWith(`${base}_`)));
-      const pick = (re) => pool.find((id) => re.test(id));
-      Object.assign(found, { satellite_entity: pick(/^assist_satellite\./), mic_mute_entity: pick(/^switch\..*_mute$/), light_entity: pick(/^light\..*led_ring$/),
-        timer_ringing_entity: pick(/^switch\..*timer_ringing$/), timers_entity: pick(/^timer_list\./) });
+      const name = base.replace(/_media_player$/, "");
+      const pick = (dom, end) => siblings.find((id) => id.startsWith(`${dom}.`) && id.endsWith(`_${end}`)) || [`${dom}.${name}_${end}`].find((id) => hass.states[id]);
+      Object.assign(found, { satellite_entity: pick("assist_satellite", "assist_satellite"), mic_mute_entity: pick("switch", "mute"), light_entity: pick("light", "led_ring"),
+        timer_ringing_entity: pick("switch", "timer_ringing"), timers_entity: pick("timer_list", "timers") });
     }
     for (const [f, id] of Object.entries(found)) if (id && !cfg[f] && allowed.has(f)) patch[f] = id;
   }
@@ -7651,10 +7652,12 @@ function detectorModelOf(cfg, st, layout) {
     : /sonoff|snzb|ewelink/.test(hay) ? "sonoff" : "";
   return list.includes(brand) ? brand : list[0];
 }
-const VOICE_PE_RE = /home.?assistant.?voice|voice.?(pe([^a-z]|$)|preview)/;
+const VOICE_PE_RE = /(^|[^a-z])(home.?assistant.?voice([^a-z]|$)|voice.?(pe([^a-z]|$)|preview))/;
 function speakerLayoutOf(cfg, st) {
   if (SPEAKER_LAYOUTS.includes(cfg.speaker_layout)) return cfg.speaker_layout;
   const hay = stripAccents(`${cfg.state_entity || ""} ${cfg.name || ""} ${stHay(st)}`).toLowerCase();
+  // A Voice PE first: the room in its name may be a radio's or an arc's.
+  if (VOICE_PE_RE.test(hay)) return "voice_pe";
   // The Wi-Fi ones the device registry names (#95): Bose before its soundbar,
   // whose name also says Ultra.
   // Focal and Denon (HACF #172): the Bird on its tripod, the 100 OD6 on its
@@ -7705,7 +7708,6 @@ function speakerLayoutOf(cfg, st) {
   if (/dot.?max/.test(hay)) return "echo_dot_max";
   if (/echo.?dot|(^|[^a-z])dot([^a-z]|$)/.test(hay)) return "echo_dot";
   if (/nest.?mini|google.?home.?mini|home.?mini/.test(hay)) return "nest_mini";
-  if (VOICE_PE_RE.test(hay)) return "voice_pe";
   if (/bookshelf|sonos.?play.?3|(^|[^a-z])(kef|denon|yamaha|marantz|monitor)([^a-z]|$)|bibliotheque|regallautsprecher/.test(hay)) return "bookshelf";
   return "smart";
 }
@@ -9636,20 +9638,20 @@ function ntReadOf(type, hass, cfg, st, watts, threshold) {
     const lrgb = ls && Array.isArray(ls.attributes.rgb_color) ? ls.attributes.rgb_color : null;
     if (ls && !HA_OFFLINE_STATES.includes(String(ls.state).toLowerCase())) lines.push({ key: "spk_light", icon: isVoicePe(cfg, st) ? "mdi:circle-double" : lightOn ? "mdi:led-strip-variant" : "mdi:led-strip-variant-off", label: t(hass, "section_light"), value: t(hass, lightOn ? "lamp_on" : "lamp_off"), entity: cfg.light_entity });
     // A voice satellite's assistant and its microphone switch: its light ring
-    // shows both.
+    // shows both, whatever its player says: that may be Music Assistant's.
     const sat = cfg.satellite_entity ? stateObj(hass, cfg.satellite_entity) : null;
     const voice = sat ? String(sat.state).toLowerCase() : "";
     const mic = cfg.mic_mute_entity ? stateObj(hass, cfg.mic_mute_entity) : null;
     const micMuted = !!mic && ["on", "true"].includes(String(mic.state).toLowerCase());
-    const satLine = offish ? null : ntLine(hass, cfg, "spk_satellite", "mdi:account-voice", "section_satellite", cfg.satellite_entity);
+    const satLine = ntLine(hass, cfg, "spk_satellite", "mdi:account-voice", "section_satellite", cfg.satellite_entity);
     if (satLine) lines.push(satLine);
     // Its timers: Home Assistant's timer_list only says how many run, the
     // satellite's own switch that one rings.
-    const ringing = !offish && !!cfg.timer_ringing_entity && ntOnOff(hass, cfg.timer_ringing_entity);
+    const ringing = !!cfg.timer_ringing_entity && ntOnOff(hass, cfg.timer_ringing_entity);
     const running = domainOf(cfg.timers_entity || "") === "timer_list" ? numberOrNull((stateObj(hass, cfg.timers_entity) || {}).state) : null;
-    if (!offish && (ringing || running > 0)) lines.push({ key: "spk_timers", icon: ringing ? "mdi:timer-alert-outline" : "mdi:timer-outline", label: t(hass, "section_timers"),
+    if (ringing || running > 0) lines.push({ key: "spk_timers", icon: ringing ? "mdi:timer-alert-outline" : "mdi:timer-outline", label: t(hass, "section_timers"),
       value: ringing ? t(hass, "spk_ringing") : String(running), entity: ringing ? cfg.timer_ringing_entity : cfg.timers_entity, warn: ringing });
-    const draw = { kind, on: playing, ringing, voice: offish || voice === "idle" ? "" : voice, micMuted: micMuted && !offish, silent: !offish && (!!a.is_volume_muted || numberOrNull(a.volume_level) === 0), st: playing ? "playing" : paused ? "paused" : offish ? "off" : "idle", muted: !!a.is_volume_muted && !offish, color: speakerColorOf(cfg, st),
+    const draw = { kind, on: playing, ringing, voice, micMuted, silent: !offish && (!!a.is_volume_muted || numberOrNull(a.volume_level) === 0), st: playing ? "playing" : paused ? "paused" : offish ? "off" : "idle", muted: !!a.is_volume_muted && !offish, color: speakerColorOf(cfg, st),
       tv: cfg.soundbar_tv !== false, sub: cfg.soundbar_sub === true,
       cabinet: !!ls, light: lightOn, lightColor: ttLightColor(cfg.light_entity, lrgb), lightAgo: ttAgo(ls), armAgo: ttAgo(st),
       src: a.source || a.app_name || "", sound: a.sound_mode || "", vol: numberOrNull(a.volume_level),
@@ -10113,7 +10115,7 @@ function ntControls(hass, cfg, type) {
   }
   // A timer that rings: a tap stops it.
   if (type === "speaker" && cfg.timer_ringing_entity && ntOnOff(hass, cfg.timer_ringing_entity)) {
-    out.push({ key: "spk_ring_stop", entity: cfg.timer_ringing_entity, icon: "mdi:alarm-off", label: t(hass, "spk_ringing"), on: true });
+    out.push({ key: "spk_ring_stop", entity: cfg.timer_ringing_entity, icon: "mdi:alarm-off", label: t(hass, "spk_ringing"), on: true, service: "turn_off" });
   }
   // A finger bot's press (HACF #163): a press on a button, on in click mode
   // (it lifts its arm by itself), on and off in switch mode. And the plug
